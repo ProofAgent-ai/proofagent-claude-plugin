@@ -39,9 +39,9 @@ export function notPersonal(value: string, family?: string, subfamily?: string):
   return false
 }
 // ProofAgent's own skill files and tools: instructions and answers by design, so they are not outside content to check.
-const OWN_SKILL = /[\/\\]proofagent[\/\\](?:[^\/\\]+[\/\\])?skills[\/\\][\w-]+[\/\\]SKILL\.md$/i
+const OWN_SKILL = /[\/\\]proofagent(?:-teams)?[\/\\](?:[^\/\\]+[\/\\])?skills[\/\\][\w-]+[\/\\]SKILL\.md$/i
 export function isOwnSkill(tool: string, input: Record<string, unknown>): boolean {
-  if (tool === 'Skill') return /^proofagent:/i.test(String(input.skill ?? input.name ?? ''))
+  if (tool === 'Skill') return /^proofagent(-teams)?:/i.test(String(input.skill ?? input.name ?? ''))
   if (tool === 'Read') return OWN_SKILL.test(String(input.file_path ?? input.path ?? ''))
   return /proofagent/i.test(tool) // the guardrail's own tools (active_policy, scan_text…)
 }

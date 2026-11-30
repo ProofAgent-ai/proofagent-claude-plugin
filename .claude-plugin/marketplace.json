@@ -28,6 +28,21 @@
         "healthcare",
         "finance"
       ]
+    },
+    {
+      "name": "proofagent-teams",
+      "source": "./plugins/proofagent-teams",
+      "description": "ProofAgent for teams: anonymise employee, client and patient data, check an invoice before paying, clean meeting notes. Needs the ProofAgent plugin.",
+      "version": "1.0.0-enterprise.1",
+      "category": "security",
+      "keywords": [
+        "privacy",
+        "anonymise",
+        "hr",
+        "legal",
+        "healthcare",
+        "finance"
+      ]
     }
   ]
 }

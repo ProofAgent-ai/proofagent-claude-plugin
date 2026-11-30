@@ -1,0 +1,15 @@
+{
+  "name": "proofagent-teams",
+  "version": "1.0.0-enterprise.1",
+  "description": "ProofAgent for teams: skills for HR, legal and consulting, healthcare and finance teams - anonymise employee, client and patient data, check an invoice before paying, clean meeting notes. Needs the ProofAgent plugin (it uses its connection to your company's guardrail server).",
+  "author": {
+    "name": "ProofAgent",
+    "url": "https://proofagent.ai"
+  },
+  "homepage": "https://proofagent.ai",
+  "license": "Apache-2.0",
+  "keywords": ["privacy", "anonymise", "hr", "legal", "healthcare", "finance", "invoice", "meeting-notes"],
+  "privacyPolicyUrl": "https://proofagent.ai/privacy",
+  "icon": "./.claude-plugin/icon.png",
+  "repository": "https://github.com/ProofAgent-ai/proofagent-claude-plugin"
+}

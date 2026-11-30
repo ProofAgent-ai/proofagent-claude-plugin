@@ -82,27 +82,29 @@ Passport numbers and cities are flagged but not masked by default; your organiza
 
 Apache-2.0 · © ProofAgent
 
-## Workplace skills
+## Skills
 
-Ask Claude in plain words, or run a skill directly with `/proofagent:<skill>`.
+Ask Claude in plain words, or run a skill directly with `/proofagent:<skill>`. Each skill is named after the moment you use it.
 
 | Skill | Ask | For |
 |---|---|---|
-| **IP Guard** `ip-guard` | "What am I not allowed to share with AI?" · "Why was this blocked?" | Everyone |
-| **Safe to Share** `safe-to-share` | "Make this safe to send" | Everyone |
-| **Privacy X-Ray** `privacy-xray` | "What's sensitive in this file?" | Everyone |
-| **Vendor Check** `vendor-check` | "Can I send this to our supplier?" | Everyone |
-| **Meeting Cleaner** `meeting-cleaner` | "Clean these minutes so I can share them" | Everyone |
-| **Scam Radar** `scam-radar` | "Is this email genuine?" | Everyone |
-| **Code Share Check** `code-share-check` | "Can I post this code in a public issue?" | Developers |
-| **Secret Sniffer** `secret-sniffer` | "Is this file safe to commit?" | Developers |
-| **HR Hush** `hr-hush` | "Anonymise these CVs" | HR |
-| **Client Cloak** `client-cloak` | "Anonymise my client's details" | Legal, consulting |
-| **Patient Privacy** `patient-privacy` | "Remove patient details from this note" | Healthcare |
-| **Invoice Shield** `invoice-shield` | "Is this invoice legitimate?" | Finance |
-| **Pay Pause** `pay-pause` | Runs before any payment | Finance |
-| **Finance Guard** `finance-guard` | Runs before any payment, payroll, ledger or budget change, and reviews finance-agent code | Finance |
-| **Safety Score** `safety-score` | "What did the guardrail check for me?" | Everyone |
+| **Before installing a package or plugin** `before-installing-a-package-or-plugin` | Runs before any `pip`, `npm`, plugin, skill or script install · "Is this package safe?" | Everyone who installs |
+| **Before connecting an MCP server** `before-connecting-an-mcp-server` | Runs before `claude mcp add` or a new connector · "Is this MCP server safe? What can it do?" | Everyone who connects tools |
+| **Before committing or sharing code** `before-committing-or-sharing-code` | "Is this safe to commit?" · "Can I post this code or log in a public issue?" | Developers |
+| **Before running a risky command** `before-running-a-risky-command` | Runs before deletes, force pushes, migrations, deploys · "Is this command safe?" | Developers |
+| **Before following instructions from outside** `before-following-instructions-from-outside` | "Do what this email says" · "Is this email genuine?" | Everyone |
+| **Make text safe to share** `make-text-safe-to-share` | "Make this safe to send" · "What's sensitive in this file?" | Everyone |
+| **Before sending to a supplier** `before-sending-to-a-supplier` | "Can I send this to our supplier?" | Everyone |
+| **Check what is confidential** `check-what-is-confidential` | "What am I not allowed to share with AI?" · "Why was this blocked?" | Everyone |
+| **Before any financial action** `before-any-financial-action` | Runs before any payment, payroll, ledger or budget change, and reviews finance-agent code | Finance |
+| **Show what was protected** `show-what-was-protected` | "What did the guardrail check for me?" | Everyone |
+
+**For HR, legal, healthcare and finance teams:** the **ProofAgent for teams** plugin adds *Anonymise employee data*, *Anonymise client data*,
+*Anonymise patient data*, *Check an invoice before paying* and *Clean meeting notes*:
+
+```bash
+claude plugin install proofagent-teams@proofagent-enterprise
+```
 
 The checks themselves are automatic: these skills add help on top (explaining a stop, preparing a safe version). What is confidential and which folders are restricted is set by your administrator in the console, under **Policies › Confidential projects and restricted folders**; a skill never loosens it.
 

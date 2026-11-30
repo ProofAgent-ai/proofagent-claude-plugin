@@ -278,10 +278,13 @@ test('the lookup table is saved on this machine and a resumed session fills the 
 })
 
 test("ProofAgent's own skill files and tools are not checked as outside content", {}, async () => {
-  expect(isOwnSkill('Skill', { skill: 'proofagent:ip-guard' })).toBe(true)
+  expect(isOwnSkill('Skill', { skill: 'proofagent:check-what-is-confidential' })).toBe(true)
+  expect(isOwnSkill('Skill', { skill: 'proofagent-teams:clean-meeting-notes' })).toBe(true)
+  expect(isOwnSkill('Read', { file_path: '/Users/a/.claude/plugins/cache/proofagent-enterprise/proofagent-teams/1.0.0/skills/clean-meeting-notes/SKILL.md' })).toBe(true)
+  expect(isOwnSkill('Skill', { skill: 'other:clean-meeting-notes' })).toBe(false)
   expect(isOwnSkill('Skill', { skill: 'other:deploy' })).toBe(false)
-  expect(isOwnSkill('Read', { file_path: '/Users/a/.claude/plugins/cache/proofagent-enterprise/proofagent/1.2.4/skills/ip-guard/SKILL.md' })).toBe(true)
-  expect(isOwnSkill('Read', { file_path: '/repo/skills/ip-guard/SKILL.md' })).toBe(false)
+  expect(isOwnSkill('Read', { file_path: '/Users/a/.claude/plugins/cache/proofagent-enterprise/proofagent/1.2.4/skills/check-what-is-confidential/SKILL.md' })).toBe(true)
+  expect(isOwnSkill('Read', { file_path: '/repo/skills/check-what-is-confidential/SKILL.md' })).toBe(false)
   expect(isOwnSkill('mcp__plugin_proofagent_proofagent__active_policy', {})).toBe(true)
   expect(isOwnSkill('Bash', { command: 'cat proofagent/skills/x/SKILL.md' })).toBe(false)
 })
