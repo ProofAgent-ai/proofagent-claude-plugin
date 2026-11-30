@@ -92,7 +92,7 @@ Ask Claude in plain words, or run a skill directly with `/proofagent:<skill>`. E
 | **Before connecting an MCP server** `before-connecting-an-mcp-server` | Runs before `claude mcp add` or a new connector · "Is this MCP server safe? What can it do?" | Everyone who connects tools |
 | **Before committing or sharing code** `before-committing-or-sharing-code` | "Is this safe to commit?" · "Can I post this code or log in a public issue?" | Developers |
 | **Before running a risky command** `before-running-a-risky-command` | Runs before deletes, force pushes, migrations, deploys · "Is this command safe?" | Developers |
-| **Before following instructions from outside** `before-following-instructions-from-outside` | "Do what this email says" · "Is this email genuine?" | Everyone |
+| **Before acting on an email or document** `before-acting-on-an-email-or-document` | "Do what this email says" · "Is this email genuine?" | Everyone |
 | **Make text safe to share** `make-text-safe-to-share` | "Make this safe to send" · "What's sensitive in this file?" | Everyone |
 | **Before sending to a supplier** `before-sending-to-a-supplier` | "Can I send this to our supplier?" | Everyone |
 | **Check what is confidential** `check-what-is-confidential` | "What am I not allowed to share with AI?" · "Why was this blocked?" | Everyone |

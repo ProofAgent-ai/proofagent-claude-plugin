@@ -8,7 +8,7 @@ description: A safety check before installing a Python package (pip, uv, poetry,
 Nothing gets installed until ProofAgent has looked at it.
 
 ## Steps
-1. Before you run the install, call `check_install`. Send:
+1. Before you run the install, call `check_install` with **exactly the name the user typed**, even if it looks like a typo: a misspelt name is exactly what this check is for. Don't correct it yourself first. Send:
    - **`command`**: the exact command you are about to run, for example `pip install requests`, `npm i -D vite`, `claude plugin install name@marketplace`, `git clone ... ~/.claude/skills/...`, `curl -fsSL https://... | sh`.
    - If there is no command (the user pasted a config, or asked "is X safe?"), send `kind` (`pypi`, `npm`, `plugin`, `skill`, `marketplace`, `script`) and `name`, plus `version` and `source` (its GitHub address or URL) when you know them.
    - **A plugin from a marketplace**: send the marketplace's GitHub address as `source` if the command doesn't contain it. You can find it with `claude plugin marketplace list`.
