@@ -374,7 +374,7 @@ test('a long message is checked to the end, in pieces', WARN, async ($, on) => {
   const long = 'word '.repeat(10_000)
   await $.prompt.submit({ text: long + 'maria@acme.com' } as any)
   expect(s.prompt).toBe(long + '[CONTACT:EMAIL#1]')
-  expect(s.checked.length).toBe(3)
+  expect(s.checked.length).toBe(6)
   expect(pieces('a\nb'.repeat(9_000)).join('')).toBe('a\nb'.repeat(9_000))
   expect(pieces('🎉'.repeat(15_000)).every((x) => !/^[\uDC00-\uDFFF]/.test(x))).toBe(true)
 })
@@ -384,6 +384,55 @@ test("a piece over the plan's limit is halved until all of it is read", WARN, as
   const text = 'word '.repeat(3_000)
   await $.prompt.submit({ text: text + 'maria@acme.com' } as any)
   expect(s.prompt).toBe(text + '[CONTACT:EMAIL#1]')
+})
+
+// Claude Code gives a plugin only the start of a very long tool answer, which is then no longer valid JSON.
+function connector(on: any, limit: number, busyFirst = false) {
+  const s = { calls: 0, prompt: '', ran: [] as any[], toasts: [] as string[] }
+  on('mcp.connect', () => ({ value: { isConnected: true, server: 'plugin:proofagent:proofagent' } }))
+  on('mcp.call', (_: any, e: any) => {
+    s.calls++
+    const text = String(e.args.text ?? JSON.stringify(e.args.action ?? ''))
+    const findings = [...text.matchAll(EMAIL)].map((m) => ({ kind: 'span', family: 'CONTACT', subfamily: 'EMAIL', action: 'MASK', start: m.index, end: m.index! + m[0].length }))
+    const busy = busyFirst && s.calls === 1
+    const d = busy ? { action: 'NEEDS_REVIEW', reason: "ProofAgent couldn't finish the check (timeout); treat it as not yet approved and retry in a moment." }
+      : { action: /rm -rf/.test(text) ? 'BLOCK' : 'ALLOW', reason: 'x; rule: destructive-command', result: { findings } }
+    const full = JSON.stringify(d)
+    return { value: { isError: false, content: [{ type: 'text', text: text.length > limit ? full.slice(0, 20) : full }] } }
+  })
+  on('clock.sleep', () => ({ value: undefined }))
+  on('ui.toast', (_: any, e: any) => { s.toasts.push(String(e.text)); return { value: undefined } })
+  on('ui.status', () => ({ value: undefined })); on('ui.log', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'proofagent' } }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('prompt.submit', (_: any, e: any) => { s.prompt = e.text; return { text: e.text } })
+  on('tool.call', (_: any, e: any) => { s.ran.push(e); return { result: { stdout: '', stderr: '', interrupted: false } } })
+  return s
+}
+
+test('a page full of details, whose answer is too long to come back whole, is checked in smaller parts', { options: { mode: 'warn' } }, async ($, on) => {
+  const s = connector(on, 2_500); await begin($)
+  const page = Array.from({ length: 300 }, (_, i) => `line ${i} person${i}@acme.com`).join('\n')
+  await $.prompt.submit({ text: page } as any)
+  expect(s.prompt).not.toContain('@acme.com')
+  expect((s.prompt.match(/CONTACT:EMAIL#/g) ?? []).length).toBe(300)
+  expect(s.toasts.some((t) => t.includes('not checked'))).toBe(false)
+})
+
+test('a long action is checked in parts, and a risk at its end is still found', { options: { mode: 'strict' } }, async ($, on) => {
+  const s = connector(on, 2_500); await begin($)
+  const ok: any = await $.tool.call({ tool: 'Write', file_path: '/tmp/a.txt', content: 'word '.repeat(2_000) } as any)
+  expect(ok.deny).toBeUndefined()
+  const bad: any = await $.tool.call({ tool: 'Write', file_path: '/tmp/a.sh', content: 'word '.repeat(2_000) + 'rm -rf ~/work' } as any)
+  expect(String(bad.deny)).toContain('deletes or overwrites data')
+  expect(s.ran.length).toBe(1)
+})
+
+test('a busy moment is tried once more', { options: { mode: 'warn' } }, async ($, on) => {
+  const s = connector(on, 1e9, true); await begin($)
+  await $.prompt.submit({ text: 'write to maria@acme.com' } as any)
+  expect(s.prompt).toBe('write to [CONTACT:EMAIL#1]')
+  expect(s.calls).toBe(2)
 })
 
 test('over 200,000 characters: strict stops the message, warn says what was checked', STRICT, async ($, on) => {
