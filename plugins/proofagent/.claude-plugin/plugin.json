@@ -1,7 +1,7 @@
 {
   "name": "proofagent",
   "displayName": "ProofAgent",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Privacy and security for the AI you work with. ProofAgent hides your private details before Claude sees them, puts the real values back on your computer, and catches attacks on your AI: prompt injection, hidden instructions, jailbreaks, role-play tricks and data theft. Text is checked by ProofAgent's service in memory and not stored. Adds 20 skills: check a package, plugin or MCP server before installing it, an email, a payment, an invoice, a risky command or code before a commit; make text safe to share; anonymise client, employee and patient data; and more. Works in English, French and Arabic.",
   "author": {
     "name": "ProofAgent",
@@ -30,19 +30,6 @@
   "documentationUrl": "https://proofagent.ai/claude-plugin",
   "supportUrl": "https://github.com/ProofAgent-ai/proofagent-claude-plugin/issues",
   "userConfig": {
-    "nano_key": {
-      "type": "string",
-      "title": "Guardrail key (optional)",
-      "description": "Leave empty: ProofAgent signs you in with its Approve screen. A key is only for servers, CI or your own ProofAgent server.",
-      "sensitive": true,
-      "required": false
-    },
-    "nano_url": {
-      "type": "string",
-      "title": "Your own server (optional)",
-      "description": "Leave as is unless you run ProofAgent on your own server. It needs a guardrail key, and automatic checks then go only to that server",
-      "default": "https://nano.proofagent.ai"
-    },
     "mode": {
       "type": "string",
       "title": "Mode",

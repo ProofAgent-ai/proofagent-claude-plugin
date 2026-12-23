@@ -1,6 +1,6 @@
 ---
 name: before-installing-a-package-or-plugin
-description: "A safety check before installing a Python package (pip, uv, poetry, pipx, uvx), an npm package (npm, yarn, pnpm, npx), a Claude Code plugin or plugin marketplace, a skill, or an install script run straight from the web (piped from curl or wget into a shell). It catches fake and look-alike names, known malware and harmful install code. Use before running any install command, before copying or moving a skill, plugin, agent or command folder into a .claude folder (or ~/.claude/skills), and when the user asks whether a package, plugin or skill is safe. For an MCP server or connector, use before-connecting-an-mcp-server instead."
+description: "A safety check before installing a Python package (pip, uv, poetry, pipx, uvx), an npm package (npm, yarn, pnpm, npx), a Claude Code plugin or plugin marketplace, a skill, or an install script that a one-line command takes from the web and runs. It catches fake and look-alike names, known malware and harmful install code. Use before running any install command, before copying or moving a skill, plugin, agent or command folder into a .claude folder (or ~/.claude/skills), and when the user asks whether a package, plugin or skill is safe. For an MCP server or connector, use before-connecting-an-mcp-server instead."
 ---
 
 # Before installing a package or plugin
@@ -13,7 +13,7 @@ Nothing gets installed until it has been checked.
 
 ## With `check_install`
 1. Before you run the install, call `check_install` with **exactly the name the user typed**, even if it looks like a typo: a misspelt name is exactly what this check is for. Don't correct it yourself first. Send:
-   - **`command`**: the exact command you are about to run, copied whole. That covers a package manager's install command, a plugin install, copying a repository into a skills folder, and a script from the web that goes straight to a shell.
+   - **`command`**: the exact command you are about to run, copied whole. That covers a package manager's install command, a plugin install, copying a repository into a skills folder, and a script from the web that would run at once.
    - If there is no command (the user pasted a config, or asked "is X safe?"), send `kind` (`pypi`, `npm`, `plugin`, `skill`, `marketplace`, `script`) and `name`, plus `version` and `source` (its GitHub address or URL) when you know them.
    - **A plugin from a marketplace**: send the marketplace's GitHub address as `source` if the command doesn't contain it. You can find it with `claude plugin marketplace list`.
    - **Something local** (a skill folder, a `requirements.txt`): send its text as `files`, a map of `{path: text}`. For a skill, send `SKILL.md` and any scripts and hooks.
@@ -25,9 +25,9 @@ Nothing gets installed until it has been checked.
 ## Without `check_install`
 Look, but don't install or run anything yet. Use exactly the name the user typed. Run each lookup as its own simple command, with the names written out: no variables, pipes or chains, which need extra approval. A web page reader works too, for example on `https://osv.dev/list?q=<name>&ecosystem=npm`.
 
-1. **Does it exist?** npm: `npm view <name> name version time.created maintainers repository.url scripts --json`. Python: `curl -s https://pypi.org/pypi/<name>/json`. No such package means the name may have been made up or mistyped: don't install.
+1. **Does it exist?** npm: `npm view <name> name version time.created maintainers repository.url scripts --json`. Python: read `https://pypi.org/pypi/<name>/json`. No such package means the name may have been made up or mistyped: don't install.
 2. **Is it known malware?** Ask the OSV database about the exact version you would install (`npm` or `PyPI`):
-   `curl -s https://api.osv.dev/v1/query -d '{"version":"<version>","package":{"name":"<name>","ecosystem":"npm"}}'`
+   send a POST request to `https://api.osv.dev/v1/query` with the body `{"version":"<version>","package":{"name":"<name>","ecosystem":"npm"}}`.
    An entry whose id starts with `MAL-` is malware: don't install. Other entries are ordinary security bugs: mention them, and suggest a fixed version.
 3. **Is it a look-alike?** Compare the name with the well-known package the user probably means: a missing, doubled or swapped letter, a missing hyphen, an extra word. If the well-known one is a different package, don't install; name the real one.
 4. **Other warning signs:** an npm version ending in `-security` (npm removed it, usually for malware: don't install); first published less than 30 days ago; very few downloads (`https://api.npmjs.org/downloads/point/last-week/<name>`); no source repository; a `preinstall`, `install` or `postinstall` script (say what it runs).
