@@ -4,3 +4,4 @@ node_modules/
 .env
 .claude-plugin/types/
 plugins/*/.claude-plugin/types/
+plugins/*/tsconfig.json
