@@ -10,7 +10,7 @@ No secrets and nothing internal leave with the code.
 ## Steps
 1. Call `scan_text` with the code, diff, config or log (split a very large one into a few parts and check each). It reports secrets, personal data and the organization's confidential subjects (`confidential_terms`).
 2. Look yourself for what a model can miss:
-   - **Secrets:** `.env` lines, connection strings with a password, `-----BEGIN ... PRIVATE KEY-----`, long random strings next to words like key, token, secret or password.
+   - **Secrets:** lines from an environment file, connection strings with a password, private key blocks, long random strings next to words like key, token, secret or password.
    - **Internal details:** host names, internal URLs and IP addresses, internal package or repository names, employee names and emails in comments or commit authors, customer names or data in tests and fixtures, licence headers that forbid publishing.
    - **Logs and stack traces:** user IDs, emails, session tokens, request bodies, internal paths and server names.
 3. For each finding, say where it is (file and line, never a secret's value) and the fix: remove it, move it to an environment variable or the secret manager, or replace it with a neutral example (`example.com`, `user@example.com`, `ACME`, `10.0.0.1`). A secret that was ever committed or shared must also be rotated.
