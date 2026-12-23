@@ -285,6 +285,7 @@ test('a file that may hold passwords or keys is checked before Claude opens it; 
   for (const c of ['cat ~/.docker/config.json', 'git show HEAD:.env', 'head -1 "/Users/me/.azure/x.json"', 'cat id_rsa', 'cat /etc/passwd']) expect([c, bash(c)]).toEqual([c, true])
   for (const c of ['ls -la .', 'ls ..', 'git diff main...HEAD', 'cat .gitignore', 'ls .github/workflows', 'cat ./README.md']) expect([c, bash(c)]).toEqual([c, false])
   expect(needsCheck('Glob', { pattern: '**/.env*' })).toBe(true)
+  expect(needsCheck('Glob', { pattern: 'config/{.env,.env.local}' })).toBe(true)
   expect(needsCheck('Glob', { pattern: '**/*.{ts,tsx}' })).toBe(false)
   expect(needsCheck('Grep', { pattern: 'aws_secret_access', path: '/repo' })).toBe(true)
   expect(needsCheck('Grep', { pattern: 'foo\\.bar\\(', path: '/repo/src', glob: '*.ts' })).toBe(false)

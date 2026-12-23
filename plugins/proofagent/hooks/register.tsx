@@ -50,13 +50,26 @@ const FOR_CLAUDE = new Set(['Skill', 'Task', 'Agent', 'SendMessage', 'Workflow',
 // One simple command that only reads. Anything chained, piped, redirected or substituted is checked.
 const SAFE_BASH = /^\s*(ls|pwd|cat|head|tail|wc|echo|git (status|diff|log|show|branch(?=\s*$|\s+(-a|-r|-v|-vv|--list)\b)))\b[^;&|`$<>\n\r]*$/
 // Files that may hold passwords or keys: Claude opening one is an action your policy may stop, so it is checked too. That is
-// every hidden file or folder (its name starts with a dot) except the ordinary ones below, names that say it, key files, and
-// the system's settings. The text of Claude's action is all this looks at: the plugin itself never opens a file.
-const HIDDEN = /(?:^|[\/\\\s"'=:])\.([\w-][\w.-]*)/g
-const ORDINARY = /^(github|gitlab|vscode|idea|claude|claude-plugin|husky|storybook|gitignore|gitattributes|gitmodules|gitkeep|dockerignore|npmignore|editorconfig|nvmrc|[a-z]+-version|tool-versions|browserslistrc|babelrc|swcrc|(eslint|prettier|stylelint|markdownlint)[\w.-]*|next|nuxt|venv|well-known)$/i
-const TELLING = /(^|[\W_])(credentials?|secrets?|passwords?|passwd)(_|\b)|(^|[\/\\\s"'=:])id_[a-z0-9]+(?=$|[\s"'.])|\.(pem|key|pfx|p12|keystore|jks|ppk|kdbx)\b|(^|[\s"'=:]|\/private)\/etc\//i
+// every hidden file or folder (its name starts with a dot) except the ordinary ones, a name that says it, and key files.
+// Only the words of Claude's action are read here: the plugin itself never opens a file.
+const ORDINARY = new Set(['github', 'gitlab', 'vscode', 'idea', 'claude', 'claude-plugin', 'husky', 'storybook', 'gitignore', 'gitattributes',
+  'gitmodules', 'gitkeep', 'dockerignore', 'npmignore', 'editorconfig', 'nvmrc', 'browserslistrc', 'babelrc', 'swcrc', 'next', 'nuxt', 'venv', 'well-known'])
+const ORDINARY_START = ['eslint', 'prettier', 'stylelint', 'markdownlint']
+const ORDINARY_END = ['-version', '-versions']
+const TELLING = new Set(['credential', 'credentials', 'secret', 'secrets', 'password', 'passwords', 'passwd'])
+const KEY_FILE = new Set(['pem', 'key', 'pfx', 'p12', 'keystore', 'jks', 'ppk', 'kdbx'])
+const saysSecret = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).some((word) => TELLING.has(word))
+function isHidden(name: string): boolean {
+  const hidden = /^\.([\w-][\w.-]*)/.exec(name)?.[1]?.toLowerCase()
+  return Boolean(hidden) && !ORDINARY.has(hidden!) && !ORDINARY_START.some((x) => hidden!.startsWith(x)) && !ORDINARY_END.some((x) => hidden!.endsWith(x))
+}
 export function mayHoldKeys(text: string): boolean {
-  return TELLING.test(text) || [...text.matchAll(HIDDEN)].some((m) => !ORDINARY.test(m[1]!))
+  if (saysSecret(text)) return true
+  if (text.split(/[\s"'=:]+/).some((path) => path.startsWith('/etc/') || path.startsWith('/private/etc/'))) return true
+  return text.split(/[\s"'=:{},\/\\]+/).some((name) => {
+    const [first = '', ...rest] = name.toLowerCase().split('.')
+    return isHidden(name) || /^id_[a-z0-9]+$/.test(first) || rest.some((end) => KEY_FILE.has(/^[a-z0-9]*/.exec(end)![0]))
+  })
 }
 /** Does this tool call need a policy check before it runs? */
 export function needsCheck(tool: string, input: Record<string, unknown>): boolean {
@@ -65,7 +78,7 @@ export function needsCheck(tool: string, input: Record<string, unknown>): boolea
     return !SAFE_BASH.test(command) || /\s--(output|ext-diff)\b/.test(command) || mayHoldKeys(command)
   }
   if (/^(Read|Glob|Grep|LS|NotebookRead)$/.test(tool)) {
-    if (tool === 'Grep' && TELLING.test(String(input.pattern ?? ''))) return true // a text to look for, not a file name
+    if (tool === 'Grep' && saysSecret(String(input.pattern ?? ''))) return true // a text to look for, not a file name
     return [input.file_path, input.notebook_path, input.path, input.glob, tool === 'Glob' ? input.pattern : ''].some((v) => typeof v === 'string' && mayHoldKeys(v))
   }
   return !READ_ONLY.has(tool) && !FOR_CLAUDE.has(tool)
