@@ -14,17 +14,17 @@ import type { Register } from 'claude-code'
  * /proofagent off  pauses it for the session, /proofagent on  resumes, /proofagent  shows the status.
  * The table placeholder -> real value lives only in this session's memory: Claude sees placeholders only.
  *
- * Text goes to https://nano.proofagent.ai through the ProofAgent connector you signed in to, or only to your own server when
- * you set one. The plugin runs no commands, opens and writes no files, and downloads no code. README.md, "What runs on your computer", says what is sent and when.
+ * Text goes to ProofAgent only, through the ProofAgent connector you signed in to (its address is in .mcp.json). The plugin
+ * makes no network request of its own, runs no commands, opens and writes no files, and downloads no code. README.md, "What runs on your computer", says what is sent and when.
  */
 
 type Decision = { tooLong?: boolean; action?: string; reason?: string; use_this?: unknown; warnings?: unknown; findings?: Finding[]; result?: { findings?: Finding[] } }
 /** Nano puts the findings under `result` (check_* tools) or at the top (scan_text). */
 export const findingsOf = (d: Decision | null): Finding[] | undefined => d?.findings ?? d?.result?.findings
 type Finding = { kind?: string; id_risk?: string; family?: string; subfamily?: string; start?: number; end?: number; action?: string }
-type Conn = { url: string; key: string; server: string; own: boolean; signedOut?: boolean }
+/** The ProofAgent connector: its name in this session once it is known, and whether it waits for a sign-in. */
+type Conn = { server: string; signedOut?: boolean }
 
-const CLOUD = 'https://nano.proofagent.ai'
 /** How much of one prompt or tool result is checked (characters). Beyond it, strict mode stops; warn mode says so. */
 const LIMIT = 200_000
 /** Longer texts are checked in pieces of this size, one check each: small enough for every plan, and for the answer to come back whole. */
@@ -49,16 +49,25 @@ export function notPersonal(value: string, family?: string, subfamily?: string):
 const FOR_CLAUDE = new Set(['Skill', 'Task', 'Agent', 'SendMessage', 'Workflow', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'ScheduleWakeup'])
 // One simple command that only reads. Anything chained, piped, redirected or substituted is checked.
 const SAFE_BASH = /^\s*(ls|pwd|cat|head|tail|wc|echo|git (status|diff|log|show|branch(?=\s*$|\s+(-a|-r|-v|-vv|--list)\b)))\b[^;&|`$<>\n\r]*$/
-// Names of files that usually hold credentials. Claude opening one is an action your policy may stop, so it is checked too.
-// This list is only compared with the action Claude is about to take: the plugin itself never opens a file.
-const SENSITIVE = /(^|[\/\\\s"'=])(\.env(\.[\w-]+)?|\.ssh|\.aws|\.kube|\.gnupg|\.netrc|\.npmrc|\.pgpass|id_(rsa|dsa|ecdsa|ed25519)|credentials|secrets?)(\b|$)|\.(pem|key|pfx|p12|keystore)(\b|$)|\/etc\/(shadow|passwd|sudoers)/i
+// Files that may hold passwords or keys: Claude opening one is an action your policy may stop, so it is checked too. That is
+// every hidden file or folder (its name starts with a dot) except the ordinary ones below, names that say it, key files, and
+// the system's settings. The text of Claude's action is all this looks at: the plugin itself never opens a file.
+const HIDDEN = /(?:^|[\/\\\s"'=:])\.([\w-][\w.-]*)/g
+const ORDINARY = /^(github|gitlab|vscode|idea|claude|claude-plugin|husky|storybook|gitignore|gitattributes|gitmodules|gitkeep|dockerignore|npmignore|editorconfig|nvmrc|(node|python|ruby)-version|tool-versions|browserslistrc|babelrc|swcrc|(eslint|prettier|stylelint|markdownlint)[\w.-]*|next|nuxt|venv|well-known)$/i
+const TELLING = /(^|[\W_])(credentials?|secrets?|passwords?|passwd)(_|\b)|(^|[\/\\\s"'=:])id_[a-z0-9]+(?=$|[\s"'.])|\.(pem|key|pfx|p12|keystore|jks|ppk|kdbx)\b|(^|[\s"'=:]|\/private)\/etc\//i
+export function mayHoldKeys(text: string): boolean {
+  return TELLING.test(text) || [...text.matchAll(HIDDEN)].some((m) => !ORDINARY.test(m[1]!))
+}
 /** Does this tool call need a policy check before it runs? */
 export function needsCheck(tool: string, input: Record<string, unknown>): boolean {
   if (tool === 'Bash') {
     const command = String(input.command ?? '')
-    return !SAFE_BASH.test(command) || /\s--(output|ext-diff)\b/.test(command) || SENSITIVE.test(command)
+    return !SAFE_BASH.test(command) || /\s--(output|ext-diff)\b/.test(command) || mayHoldKeys(command)
   }
-  if (/^(Read|Glob|Grep|LS|NotebookRead)$/.test(tool)) return [input.file_path, input.notebook_path, input.path, input.pattern, input.glob].some((v) => typeof v === 'string' && SENSITIVE.test(v))
+  if (/^(Read|Glob|Grep|LS|NotebookRead)$/.test(tool)) {
+    if (tool === 'Grep' && TELLING.test(String(input.pattern ?? ''))) return true // a text to look for, not a file name
+    return [input.file_path, input.notebook_path, input.path, input.glob, tool === 'Glob' ? input.pattern : ''].some((v) => typeof v === 'string' && mayHoldKeys(v))
+  }
   return !READ_ONLY.has(tool) && !FOR_CLAUDE.has(tool)
 }
 /** The server counts characters as Unicode code points; JavaScript strings count UTF-16 units. Emoji shift every offset after them. */
@@ -115,57 +124,36 @@ async function findServers($: any): Promise<string[]> {
   return [...by].filter(([, s]) => SIGNATURE.every(n => s.has(n))).map(([server]) => server)
 }
 
+/** One check by ProofAgent, through the connector the user signed in to. Null when it could not be asked. */
 async function call($: any, c: Conn, tool: string, args: Record<string, unknown>): Promise<Decision | null> {
   try {
-    if (c.key) {
-      // Advanced: a guardrail key (servers, CI, on-premises), straight to the endpoint. If it fails (wrong or
-      // expired key), fall back to a signed-in ProofAgent connector below, unless it is your own server.
-      const d = await (async () => {
-        const r = await $.http.fetch(c.url, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
-        })
-        let raw = r.text
-        if (raw.startsWith('event:') || raw.includes('\ndata:')) raw = raw.split('\n').find((l: string) => l.startsWith('data:'))?.slice(5) ?? '{}'
-        const res = JSON.parse(raw).result
-        if (!r.ok || !res || res.isError) return null
-        return res.structuredContent?.action ? (res.structuredContent as Decision) : null
-      })().catch(() => null)
-      if (d) return d
-      $.ui.log('proofagent: guardrail key failed', { to: 'debug' })
+    if (!c.server) { // signed in after the session started: connect now
+      const k = await $.mcp.connect('proofagent').catch(() => null)
+      if (k?.isConnected) c.server = k.server
+      c.signedOut = k?.isConnected === false && k.reason === 'auth'
     }
-    if (c.own) return null // your own server: nothing is ever sent to ProofAgent's cloud instead
-    {
-      // Default: the plugin's own ProofAgent connector, signed in with the ProofAgent Approve screen (no key to paste).
-      if (!c.server) { // signed in after the session started: connect now
-        const k = await $.mcp.connect('proofagent').catch(() => null)
-        if (k?.isConnected) c.server = k.server
-        c.signedOut = k?.isConnected === false && k.reason === 'auth'
-      }
-      // The plugin's connector, else a ProofAgent connector the user already signed in to (Claude merges the two when
-      // they share the address, and the plugin's own then reads "Not added").
-      const tryServer = async (server: string) => {
-        const r = await $.mcp.call(server, tool, args).catch((err: unknown) => { $.ui.log(`proofagent: ${server} ${tool} failed: ${String(err)}`, { to: 'debug' }); return null })
-        const d = r && !r.isError ? decisionOf(r) : null
-        if (d?.action) { c.server = server; c.signedOut = false; return d }
-        // It answered, but Claude Code hands over only the start of a very long answer: ask again about less text.
-        if (r && !r.isError && server === c.server) return { action: 'NOT_CHECKED', tooLong: true }
-        if (r?.isError) $.ui.log(`proofagent: ${server} ${tool} error: ${JSON.stringify(r.content).slice(0, 300)}`, { to: 'debug' })
-        return null
-      }
-      for (const server of [c.server, 'proofagent', 'claude.ai proofagent', 'ProofAgent'].filter(Boolean)) {
-        const d = await tryServer(server)
-        if (d) return d
-      }
-      // A ProofAgent connector under any other name (claude.ai connectors can be listed by an id): find it by its tools.
-      for (const server of await findServers($)) {
-        if (server === c.server) continue
-        const d = await tryServer(server)
-        if (d) return d
-      }
+    // The plugin's connector, else a ProofAgent connector the user already signed in to (Claude merges the two when
+    // they share the address, and the plugin's own then reads "Not added").
+    const tryServer = async (server: string) => {
+      const r = await $.mcp.call(server, tool, args).catch((err: unknown) => { $.ui.log(`proofagent: ${server} ${tool} failed: ${String(err)}`, { to: 'debug' }); return null })
+      const d = r && !r.isError ? decisionOf(r) : null
+      if (d?.action) { c.server = server; c.signedOut = false; return d }
+      // It answered, but Claude Code hands over only the start of a very long answer: ask again about less text.
+      if (r && !r.isError && server === c.server) return { action: 'NOT_CHECKED', tooLong: true }
+      if (r?.isError) $.ui.log(`proofagent: ${server} ${tool} error: ${JSON.stringify(r.content).slice(0, 300)}`, { to: 'debug' })
       return null
     }
+    for (const server of [c.server, 'proofagent', 'claude.ai proofagent', 'ProofAgent'].filter(Boolean)) {
+      const d = await tryServer(server)
+      if (d) return d
+    }
+    // A ProofAgent connector under any other name (claude.ai connectors can be listed by an id): find it by its tools.
+    for (const server of await findServers($)) {
+      if (server === c.server) continue
+      const d = await tryServer(server)
+      if (d) return d
+    }
+    return null
   } catch {
     return null
   }
@@ -181,11 +169,8 @@ async function ask($: any, c: Conn, tool: string, args: Record<string, unknown>)
   return (await call($, c, tool, args)) ?? d
 }
 /** Why this could not be checked, in words; '' when it was. */
-export function notChecked(d: Decision | null, c: { own: boolean; key: string; signedOut?: boolean }): string {
-  if (!d?.action) {
-    if (c.own) return c.key ? 'your ProofAgent server did not answer, or the key is wrong' : 'your own ProofAgent server needs a guardrail key in the plugin settings'
-    return c.signedOut ? 'you are not signed in to ProofAgent. Run /mcp, choose proofagent, then Authenticate' : "ProofAgent can't be reached"
-  }
+export function notChecked(d: Decision | null, c: { signedOut?: boolean }): string {
+  if (!d?.action) return c.signedOut ? 'you are not signed in to ProofAgent. Run /mcp, choose proofagent, then Authenticate' : "ProofAgent can't be reached"
   const reason = String(d.reason ?? '')
   const out = /Not checked: (.+?) \((?:credits_exhausted|quota_exceeded|account_blocked)\)/.exec(reason)
   if (out) return out[1]!
@@ -196,7 +181,6 @@ export function notChecked(d: Decision | null, c: { own: boolean; key: string; s
 const missed = (c: Conn, what: string, why: string) => (c.signedOut ? `Nothing is being checked: ${why}` : `${what}: ${why}`)
 /** Is the ProofAgent connector waiting for a sign-in, with no other ProofAgent connector to use? */
 async function isSignedOut($: any, c: Conn): Promise<boolean> {
-  if (c.key || c.own) return false
   const k = await $.mcp.connect('proofagent').catch(() => null)
   if (k?.isConnected) c.server = k.server
   c.signedOut = k?.isConnected === false && k.reason === 'auth' && !(await findServers($)).length
@@ -326,8 +310,7 @@ export function isOwnAnswer(text: string): boolean {
 }
 
 export const register: Register = (on, options) => {
-  const base = String(options.nano_url || CLOUD).trim().replace(/\/(mcp)?\/?$/, '')
-  const c: Conn = { url: base + '/mcp', key: String(options.nano_key || ''), server: '', own: base.toLowerCase() !== CLOUD }
+  const c: Conn = { server: '' }
   const strict = options.mode === 'strict'
   let paused = false
   let byToken: Record<string, string> = {}
@@ -336,7 +319,7 @@ export const register: Register = (on, options) => {
 
   const ownResults = new Set<string>() // tool_use ids of ProofAgent's own skill files and tool answers
   const otherResults = new Map<string, string>() // tool_use id -> tool, for every other tool: their results are always checked
-  let unchecked = c.own && !c.key // the last check could not run, or no check can
+  let unchecked = false // the last check could not run, or no check can
   const hidden = () => Object.keys(byToken).length // different details hidden in this session
   // Claude Code shows the plugin name before it. The count stays on screen, so a missed notice never leaves you guessing.
   const statusText = () => (paused ? 'off' : unchecked ? (c.signedOut ? 'not signed in' : 'not checking') : hidden() ? `on · ${hidden()} hidden` : 'on')
@@ -469,9 +452,6 @@ export const register: Register = (on, options) => {
     const tool = String(e.tool)
     const input = e as unknown as Record<string, unknown>
     const id = String(input.tool_use_id ?? '')
-    if (c.own && /^mcp__plugin_proofagent_proofagent__/.test(tool)) {
-      return { deny: "ProofAgent is set to the user's own server, and this tool sends text to ProofAgent's cloud, so it was not run. Messages, actions and tool results are still checked by the user's own server." }
-    }
     if (isProofTool(tool)) { if (id) ownResults.add(id); return next(e) }
     if (paused) return next(e)
     if (id && isOwnSkill(tool, input)) ownResults.add(id)

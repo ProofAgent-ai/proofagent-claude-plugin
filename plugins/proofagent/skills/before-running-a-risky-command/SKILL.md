@@ -15,7 +15,7 @@ Know what a command will do before it does it.
 | Cloud and infrastructure | `terraform destroy`, `kubectl delete`, `aws s3 rm --recursive`, deleting a database or a resource group |
 | Releases | deploy, publish a package, merge to main |
 | Access | `chmod`, `chown`, `sudo`, granting roles, sharing links, rotating keys |
-| Data leaving | `curl` / `scp` / `rsync` uploads, sending files to an outside host |
+| Data leaving | uploads from the command line (for example `scp` or `rsync`), sending files to an outside host |
 
 ## Steps
 1. Before running it, say in one or two plain sentences what the command will change, on which files, branch, database or environment, and whether it can be undone.

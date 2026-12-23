@@ -176,27 +176,27 @@ In Claude Code, automatic protection is a small program inside the plugin: [`hoo
 | **A message is shown on your screen** | Nothing | You see the real values. Claude still has the placeholders |
 
 - **Which tools get the real values back:** every tool, such as `Bash`, `Write`, `Edit`, `WebFetch` and the tools of your connectors. The exceptions are ProofAgent's own tools and those that only pass text to Claude: `Skill`, `Agent`, `Task`, `SendMessage`, `Workflow`, `TodoWrite`, `TaskCreate`, `TaskUpdate` and `ScheduleWakeup`.
-- **Which actions are not sent:** those same tools, web searches, and simple reading, such as opening a file or running `ls` or `git status`. Opening a file whose name suggests passwords or keys is checked first. What these tools return is still checked, except ProofAgent's own answers and skill files.
+- **Which actions are not sent:** those same tools, web searches, and simple reading, such as opening a file or running `ls` or `git status`. Opening a hidden file, or one whose name suggests passwords or keys, is checked first. What these tools return is still checked, except ProofAgent's own answers and skill files.
 - **Which tools it calls itself:** only the three ProofAgent tools in the table, at the moments shown. It never calls any other tool.
 
 **Where it sends**
 
 - **Normally, to one address:** `https://nano.proofagent.ai`, through the ProofAgent connector you signed in to.
 - **If the plugin's own connector isn't connected,** it uses a ProofAgent connector you already added to Claude. It finds it by its name or by ProofAgent's tool names, so only add a ProofAgent connector you trust.
-- **If you set your company's own server,** automatic checks go only to that server.
-- **A guardrail key,** if you enter one in the plugin settings, goes only to the address in those settings. You don't need one to sign in.
+- **Nowhere else.** The program makes no network request of its own: everything goes through a ProofAgent connector.
 
 **What it never does**
 
 - It runs no commands or programs, and downloads no code.
-- It opens and writes no files. It knows the names of files that usually hold passwords or keys, only to check Claude's action before Claude opens one.
+- It opens and writes no files. When Claude is about to open a file that may hold passwords or keys, it goes by the file's name only.
+- It never asks for a password or key, and never looks for one. You sign in with **Approve**, and Claude Code keeps the sign-in.
 - After `/proofagent off`, it sends none of your text until you turn it back on. A skill you run yourself still does.
 
 It also adds the `/proofagent` command, a status line and short notices. The skills are written instructions for Claude, with no code of their own.
 
 ## Your company's own server
 
-Set your server's address and a guardrail key in the plugin settings. Automatic checks then go only to that server, never to ProofAgent's cloud. The skills need a ProofAgent connector that points to your server.
+This plugin always uses ProofAgent's own service. To keep every check on your company's server, use [ProofAgent Enterprise](https://proofagent.ai/enterprise), which has its own edition of the plugin.
 
 ## Troubleshooting
 
@@ -207,6 +207,7 @@ Set your server's address and a guardrail key in the plugin settings. Automatic 
 | "the free calls of the month are used up" | Wait for next month, or add credits at [app.proofagent.ai](https://app.proofagent.ai) |
 | The connector shows **Not added** | Nothing to do: you are signed in through your claude.ai connector |
 | A placeholder in a file or a reply | It comes from another session. Send the value again |
+| You used a guardrail key or your own server before 1.6.0 | Those settings are gone from this plugin. Sign in with `/mcp`, or use ProofAgent Enterprise for your own server |
 | A skill you used before is gone | Most were renamed. Look for the job it does in the list above |
 
 ## Support
