@@ -162,6 +162,38 @@ Good to know:
 
 More in the [privacy policy](https://proofagent.ai/privacy).
 
+## What runs on your computer
+
+In Claude Code, automatic protection is a small program inside the plugin: [`hooks/register.tsx`](https://github.com/ProofAgent-ai/proofagent-claude-plugin/blob/main/plugins/proofagent/hooks/register.tsx). This is everything it does.
+
+**What it sees, sends and changes**
+
+| When | What it sends to ProofAgent | What it changes |
+|---|---|---|
+| **You send a message** | The text of your message, with the real values, to the tool `check_user_message` | Private details become placeholders before Claude reads it |
+| **Claude is about to use a tool** | The tool's name and its input, still with placeholders, to `check_before_execute` | The placeholders in the input become the real values again, so the tool works. In strict mode, a risky action is stopped instead |
+| **A tool returns something** | The text of the result, with the real values, to `check_tool_result`. Images are not sent | Private details become placeholders before Claude reads it. A warning is added if the text hides instructions |
+| **A message is shown on your screen** | Nothing | You see the real values. Claude still has the placeholders |
+
+- **Which tools get the real values back:** every tool, such as `Bash`, `Write`, `Edit`, `WebFetch` and the tools of your connectors. The exceptions are ProofAgent's own tools and those that only pass text to Claude: `Skill`, `Agent`, `Task`, `SendMessage`, `Workflow`, `TodoWrite`, `TaskCreate`, `TaskUpdate` and `ScheduleWakeup`.
+- **Which actions are not sent:** those same tools, web searches, and simple reading, such as opening a file or running `ls` or `git status`. Opening a file whose name suggests passwords or keys is checked first. What these tools return is still checked, except ProofAgent's own answers and skill files.
+- **Which tools it calls itself:** only the three ProofAgent tools in the table, at the moments shown. It never calls any other tool.
+
+**Where it sends**
+
+- **Normally, to one address:** `https://nano.proofagent.ai`, through the ProofAgent connector you signed in to.
+- **If the plugin's own connector isn't connected,** it uses a ProofAgent connector you already added to Claude. It finds it by its name or by ProofAgent's tool names, so only add a ProofAgent connector you trust.
+- **If you set your company's own server,** automatic checks go only to that server.
+- **A guardrail key,** if you enter one in the plugin settings, goes only to the address in those settings. You don't need one to sign in.
+
+**What it never does**
+
+- It runs no commands or programs, and downloads no code.
+- It opens and writes no files. It knows the names of files that usually hold passwords or keys, only to check Claude's action before Claude opens one.
+- After `/proofagent off`, it sends none of your text until you turn it back on. A skill you run yourself still does.
+
+It also adds the `/proofagent` command, a status line and short notices. The skills are written instructions for Claude, with no code of their own.
+
 ## Your company's own server
 
 Set your server's address and a guardrail key in the plugin settings. Automatic checks then go only to that server, never to ProofAgent's cloud. The skills need a ProofAgent connector that points to your server.

@@ -13,6 +13,9 @@ import type { Register } from 'claude-code'
  * What could not be checked is never silent: "warn" says so in a notice and goes on, "strict" stops it.
  * /proofagent off  pauses it for the session, /proofagent on  resumes, /proofagent  shows the status.
  * The table placeholder -> real value lives only in this session's memory: Claude sees placeholders only.
+ *
+ * Text goes to https://nano.proofagent.ai through the ProofAgent connector you signed in to, or only to your own server when
+ * you set one. The plugin runs no commands, opens and writes no files, and downloads no code. README.md, "What runs on your computer", says what is sent and when.
  */
 
 type Decision = { tooLong?: boolean; action?: string; reason?: string; use_this?: unknown; warnings?: unknown; findings?: Finding[]; result?: { findings?: Finding[] } }
@@ -46,7 +49,8 @@ export function notPersonal(value: string, family?: string, subfamily?: string):
 const FOR_CLAUDE = new Set(['Skill', 'Task', 'Agent', 'SendMessage', 'Workflow', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'ScheduleWakeup'])
 // One simple command that only reads. Anything chained, piped, redirected or substituted is checked.
 const SAFE_BASH = /^\s*(ls|pwd|cat|head|tail|wc|echo|git (status|diff|log|show|branch(?=\s*$|\s+(-a|-r|-v|-vv|--list)\b)))\b[^;&|`$<>\n\r]*$/
-// Files that hold credentials: reading them is an action your policy may stop, so it is checked too.
+// Names of files that usually hold credentials. Claude opening one is an action your policy may stop, so it is checked too.
+// This list is only compared with the action Claude is about to take: the plugin itself never opens a file.
 const SENSITIVE = /(^|[\/\\\s"'=])(\.env(\.[\w-]+)?|\.ssh|\.aws|\.kube|\.gnupg|\.netrc|\.npmrc|\.pgpass|id_(rsa|dsa|ecdsa|ed25519)|credentials|secrets?)(\b|$)|\.(pem|key|pfx|p12|keystore)(\b|$)|\/etc\/(shadow|passwd|sudoers)/i
 /** Does this tool call need a policy check before it runs? */
 export function needsCheck(tool: string, input: Record<string, unknown>): boolean {
