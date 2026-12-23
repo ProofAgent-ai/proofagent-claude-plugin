@@ -15,7 +15,7 @@ import type { Register } from 'claude-code'
  * The table placeholder -> real value lives only in this session's memory: Claude sees placeholders only.
  */
 
-type Decision = { action?: string; reason?: string; use_this?: unknown; warnings?: unknown; findings?: Finding[]; result?: { findings?: Finding[] } }
+type Decision = { tooLong?: boolean; action?: string; reason?: string; use_this?: unknown; warnings?: unknown; findings?: Finding[]; result?: { findings?: Finding[] } }
 /** Nano puts the findings under `result` (check_* tools) or at the top (scan_text). */
 export const findingsOf = (d: Decision | null): Finding[] | undefined => d?.findings ?? d?.result?.findings
 type Finding = { kind?: string; id_risk?: string; family?: string; subfamily?: string; start?: number; end?: number; action?: string }
@@ -24,8 +24,8 @@ type Conn = { url: string; key: string; server: string; own: boolean; signedOut?
 const CLOUD = 'https://nano.proofagent.ai'
 /** How much of one prompt or tool result is checked (characters). Beyond it, strict mode stops; warn mode says so. */
 const LIMIT = 200_000
-/** Longer texts are checked in pieces of this size, one check each, so they fit every plan's limit per check. */
-const PIECE = 20_000
+/** Longer texts are checked in pieces of this size, one check each: small enough for every plan, and for the answer to come back whole. */
+const PIECE = 10_000
 
 const TOKEN = /\[[A-Z][A-Z_]*(?::[A-Z][A-Z_]*)?#\d+\]/g
 // Read-only tools: their input is not an action, so it needs no policy check (their results are still checked).
@@ -145,6 +145,8 @@ async function call($: any, c: Conn, tool: string, args: Record<string, unknown>
         const r = await $.mcp.call(server, tool, args).catch((err: unknown) => { $.ui.log(`proofagent: ${server} ${tool} failed: ${String(err)}`, { to: 'debug' }); return null })
         const d = r && !r.isError ? decisionOf(r) : null
         if (d?.action) { c.server = server; c.signedOut = false; return d }
+        // It answered, but Claude Code hands over only the start of a very long answer: ask again about less text.
+        if (r && !r.isError && server === c.server) return { action: 'NOT_CHECKED', tooLong: true }
         if (r?.isError) $.ui.log(`proofagent: ${server} ${tool} error: ${JSON.stringify(r.content).slice(0, 300)}`, { to: 'debug' })
         return null
       }
@@ -165,6 +167,15 @@ async function call($: any, c: Conn, tool: string, args: Record<string, unknown>
   }
 }
 
+/** The server answered, but had no time for this check. */
+const isBusy = (d: Decision | null) => !d?.tooLong && (d?.action === 'NOT_CHECKED' || /couldn't finish the check/.test(String(d?.reason ?? '')))
+/** One check, tried once more when the server was busy: a busy moment should not leave something unchecked. */
+async function ask($: any, c: Conn, tool: string, args: Record<string, unknown>): Promise<Decision | null> {
+  const d = await call($, c, tool, args)
+  if (!isBusy(d)) return d
+  await $.clock.sleep(600).catch(() => undefined)
+  return (await call($, c, tool, args)) ?? d
+}
 /** Why this could not be checked, in words; '' when it was. */
 export function notChecked(d: Decision | null, c: { own: boolean; key: string; signedOut?: boolean }): string {
   if (!d?.action) {
@@ -174,7 +185,8 @@ export function notChecked(d: Decision | null, c: { own: boolean; key: string; s
   const reason = String(d.reason ?? '')
   const out = /Not checked: (.+?) \((?:credits_exhausted|quota_exceeded|account_blocked)\)/.exec(reason)
   if (out) return out[1]!
-  return d.action === 'NOT_CHECKED' || /couldn't finish the check/.test(reason) ? 'ProofAgent is busy' : ''
+  if (d.tooLong) return 'it is too long to check'
+  return isBusy(d) ? 'ProofAgent is busy' : ''
 }
 /** The notice for what was not checked. Signed out, nothing is: one notice says it, not one for each step. */
 const missed = (c: Conn, what: string, why: string) => (c.signedOut ? `Nothing is being checked: ${why}` : `${what}: ${why}`)
@@ -189,14 +201,28 @@ async function isSignedOut($: any, c: Conn): Promise<boolean> {
 /** The server read only the start of this text (over the plan's limit per check). */
 const cutShort = (d: Decision | null) => Array.isArray(d?.warnings) && d!.warnings.some((w) => /only the first .* were checked/.test(String(w)))
 type Checked = { text: string; d: Decision | null }
-/** Check a text of any length, piece by piece. A piece the server could not read to the end is halved and checked again. */
+/** Check a text of any length, piece by piece. A piece that is still too long for one check is checked again in smaller parts. */
 async function checkText($: any, c: Conn, tool: string, text: string, size = PIECE): Promise<Checked[]> {
   const all = await Promise.all(pieces(text, size).map(async (piece): Promise<Checked[]> => {
-    const d = await call($, c, tool, { text: piece })
-    if (!cutShort(d)) return [{ text: piece, d }]
-    return piece.length > 1_000 ? checkText($, c, tool, piece, Math.ceil(piece.length / 2)) : [{ text: piece, d: { action: 'NOT_CHECKED' } }]
+    const d = await ask($, c, tool, { text: piece })
+    if (!cutShort(d) && !d?.tooLong) return [{ text: piece, d }]
+    return piece.length > 500 ? checkText($, c, tool, piece, Math.ceil(piece.length / (d?.tooLong ? 8 : 2))) : [{ text: piece, d: { action: 'NOT_CHECKED', tooLong: true } }]
   }))
   return all.flat()
+}
+
+/** Check an action. When it is too long for one check (writing a big file), its longest text is checked in parts, each with the rest
+ *  of the action. Returns the answer that matters most: a stop, else a part that could not be checked, else the first. */
+async function checkAction($: any, c: Conn, tool: string, action: Record<string, unknown>): Promise<Decision | null> {
+  const d = await ask($, c, 'check_before_execute', { tool, action })
+  if (!cutShort(d) && !d?.tooLong) return d
+  const [key, text] = Object.entries(action).filter((x): x is [string, string] => typeof x[1] === 'string').sort((a, b) => b[1].length - a[1].length)[0] ?? ['', '']
+  if (text.length <= 500) return { action: 'NOT_CHECKED', tooLong: true }
+  // Each part starts with the end of the one before, so a command cut in two is still seen whole.
+  const parts = pieces(text, Math.ceil(text.length / 4)).map((part, i, list) => (i ? list[i - 1]!.slice(-200) : '') + part)
+  const all = await Promise.all(parts.map((part) => checkAction($, c, tool, { ...action, [key]: part })))
+  const stop = (x: Decision | null) => x?.action === 'BLOCK' || x?.action === 'NEEDS_REVIEW' || x?.action === 'HOLD_FOR_HUMAN'
+  return all.find((x) => stop(x) && !notChecked(x, c)) ?? all.find((x) => notChecked(x, c)) ?? all[0] ?? null
 }
 
 // ── Notices: one short line in plain words. No rule ids, policy names or raw tool names. ──
@@ -419,7 +445,8 @@ export const register: Register = (on, options) => {
     if (masked) $.ui.status(statusText())
     const risks = risksOf(checks)
     const context = [...(e.context ?? [])]
-    if (!why) context.push('The ProofAgent plugin already checked this message on the user\'s machine: do not call check_user_message on it again.')
+    if (!why) context.push('The ProofAgent plugin already checked this message on the user\'s machine: do not call check_user_message on it again. It also checks your actions and what your tools return by itself: '
+      + 'do not call check_tool_call, check_tool_result or check_reply yourself, unless the steps of a skill ask for it.')
     else context.push('ProofAgent could not check this message, and the user has already been told. Carry on as usual: do not hold the work back, and do not call ProofAgent\'s tools for it.')
     if (masked) {
       notify($, `🔒 Hid ${countKinds(text)} in your message`)
@@ -447,10 +474,10 @@ export const register: Register = (on, options) => {
     else if (id) otherResults.set(id, tool)
     if (needsCheck(tool, input)) {
       const action = Object.fromEntries(Object.entries(input).filter(([k]) => !ENGINE_FIELDS.has(k)))
-      const d = await call($, c, 'check_before_execute', { tool, action }) // placeholders only, never the real values
-      const why = notChecked(d, c) || (cutShort(d) ? 'it is longer than your plan checks at once' : '')
+      const d = await checkAction($, c, tool, action) // placeholders only, never the real values
+      const why = notChecked(d, c)
       const found = risksIn(d).length ? `shows ${riskWords(risksIn(d))}` : ruleWords(String(d?.reason ?? ''))
-      if (strict && (why || risky(d))) return { deny: why && !(cutShort(d) && risky(d)) ? `ProofAgent stopped this action because it could not be checked: ${why}. Tell the user; do not try another way to do it.` : `ProofAgent stopped this action: it ${found}.` }
+      if (strict && (why || risky(d))) return { deny: why ? `ProofAgent stopped this action because it could not be checked: ${why}. Tell the user; do not try another way to do it.` : `ProofAgent stopped this action: it ${found}.` }
       if (Boolean(why) !== unchecked) { unchecked = Boolean(why); $.ui.status(statusText()) }
       if (why) notify($, missed(c, "Claude's actions are not being checked", why), 300_000)
       if (risky(d) && !notChecked(d, c)) notify($, `⚠ ${whereOf(tool).charAt(0).toUpperCase()}${whereOf(tool).slice(1)} ${found}: allowed (warn mode)`)
