@@ -1,7 +1,7 @@
 {
   "name": "proofagent",
   "displayName": "ProofAgent",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Privacy and security for the AI you work with. ProofAgent hides your private details before Claude sees them, puts the real values back on your computer, and catches attacks on your AI: prompt injection, hidden instructions, jailbreaks, role-play tricks and data theft. Text is checked by ProofAgent's service in memory and not stored. Adds 20 skills: check a package, plugin or MCP server before installing it, an email, a payment, an invoice, a risky command or code before a commit; make text safe to share; anonymise client, employee and patient data; and more. Works in English, French and Arabic.",
   "author": {
     "name": "ProofAgent",

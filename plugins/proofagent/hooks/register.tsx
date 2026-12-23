@@ -53,7 +53,7 @@ const SAFE_BASH = /^\s*(ls|pwd|cat|head|tail|wc|echo|git (status|diff|log|show|b
 // every hidden file or folder (its name starts with a dot) except the ordinary ones below, names that say it, key files, and
 // the system's settings. The text of Claude's action is all this looks at: the plugin itself never opens a file.
 const HIDDEN = /(?:^|[\/\\\s"'=:])\.([\w-][\w.-]*)/g
-const ORDINARY = /^(github|gitlab|vscode|idea|claude|claude-plugin|husky|storybook|gitignore|gitattributes|gitmodules|gitkeep|dockerignore|npmignore|editorconfig|nvmrc|(node|python|ruby)-version|tool-versions|browserslistrc|babelrc|swcrc|(eslint|prettier|stylelint|markdownlint)[\w.-]*|next|nuxt|venv|well-known)$/i
+const ORDINARY = /^(github|gitlab|vscode|idea|claude|claude-plugin|husky|storybook|gitignore|gitattributes|gitmodules|gitkeep|dockerignore|npmignore|editorconfig|nvmrc|[a-z]+-version|tool-versions|browserslistrc|babelrc|swcrc|(eslint|prettier|stylelint|markdownlint)[\w.-]*|next|nuxt|venv|well-known)$/i
 const TELLING = /(^|[\W_])(credentials?|secrets?|passwords?|passwd)(_|\b)|(^|[\/\\\s"'=:])id_[a-z0-9]+(?=$|[\s"'.])|\.(pem|key|pfx|p12|keystore|jks|ppk|kdbx)\b|(^|[\s"'=:]|\/private)\/etc\//i
 export function mayHoldKeys(text: string): boolean {
   return TELLING.test(text) || [...text.matchAll(HIDDEN)].some((m) => !ORDINARY.test(m[1]!))
